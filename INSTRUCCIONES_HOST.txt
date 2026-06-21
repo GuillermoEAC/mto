@@ -1,73 +1,61 @@
 =============================================================================
- INSTRUCCIONES PARA DESPLEGAR EL SERVIDOR DE CORREO EN TU PC FÍSICO (HOST)
+ INSTRUCCIONES PARA HABILITAR LA VIRTUALIZACIÓN EN TU VM (VIRTUALBOX / HYPER-V)
 =============================================================================
 
-Debido a que la máquina virtual de VirtualBox no tiene habilitada la 
-virtualización anidada (nested virtualization), Docker Desktop no puede 
-arrancar dentro de la máquina virtual (da error de "Virtualization support not detected").
-
-La solución más sencilla y recomendada es ejecutar Docker y el servidor de correo 
-directamente en tu PC física (Host) en lugar de hacerlo dentro de la máquina virtual.
-
-A continuación, tienes las instrucciones paso a paso:
+Si necesitas obligatoriamente que Docker y el servidor de correo corran 
+dentro de tu máquina virtual (para validar la práctica), sigue estos pasos:
 
 -----------------------------------------------------------------------------
-PASO 1: Instalar Docker en tu PC física
+METODO A: Desactivar toda la virtualización de Windows en tu PC física (Host)
 -----------------------------------------------------------------------------
-1. Descarga e instala Docker Desktop para Windows en tu computadora principal:
-   https://www.docker.com/products/docker-desktop/
-2. Asegúrate de iniciar Docker Desktop y comprobar que el icono de la ballena 
-   esté en verde (Running).
+VirtualBox en procesadores Intel no permite la virtualización anidada si Windows 
+está usando características de virtualización en segundo plano.
+
+Ejecuta lo siguiente EN TU PC FÍSICA (no en la máquina virtual):
+
+1. Abre la consola (CMD) de tu PC física como Administrador y ejecuta:
+   bcdedit /set hypervisorlaunchtype off
+
+2. Abre "Activar o desactivar las características de Windows" en tu PC física y 
+   desmarca por completo estas casillas:
+   [ ] Hyper-V
+   [ ] Plataforma de máquina virtual (Virtual Machine Platform)
+   [ ] Plataforma de hipervisor de Windows (Windows Hypervisor Platform)
+   [ ] Windows Sandbox (Espacio de almacenamiento seguro de Windows)
+   [ ] Subsistema de Windows para Linux (WSL)
+
+3. Desactivar la Integridad de Memoria (Core Isolation):
+   - Abre la configuración de "Seguridad de Windows" en tu PC física.
+   - Ve a "Seguridad del dispositivo" -> "Aislamiento de núcleo" -> "Detalles".
+   - Desactiva "Integridad de memoria".
+
+4. Reinicia tu PC física.
+
+5. En VirtualBox (con la VM apagada), ve a Configuración -> Sistema -> Procesador:
+   - Marca la casilla: "Habilitar VT-x/AMD-V anidado"
+   - Marca la casilla: "Habilitar PAE/NX"
+
+6. Inicia tu VM. ¡Docker ya funcionará dentro!
 
 -----------------------------------------------------------------------------
-PASO 2: Obtener los archivos del proyecto en tu PC física
+METODO B (Recomendado): Migrar la máquina virtual a Hyper-V
 -----------------------------------------------------------------------------
-Tienes dos opciones para pasar estos archivos a tu PC física:
+Hyper-V permite la virtualización anidada nativa sin tener que desactivar WSL 
+o las funciones de seguridad de tu PC física.
 
-Opción A (Usando Git):
-1. Ya hemos inicializado un repositorio Git local en la carpeta del proyecto en la VM.
-2. Si tienes una cuenta de GitHub/GitLab, puedes crear un repositorio remoto privado, 
-   vincularlo y subir el código ejecutando en la consola de la VM:
-     git remote add origin <URL_DE_TU_REPOSITORIO>
-     git branch -M main
-     git push -u origin main
-3. Luego, en tu PC física, clonas el repositorio:
-     git clone <URL_DE_TU_REPOSITORIO>
+Ejecuta lo siguiente EN TU PC FÍSICA (Host):
 
-Opción B (Copiando archivos directamente):
-1. Si tienes "Carpetas Compartidas" habilitadas en VirtualBox, copia la carpeta 
-   "servidor-correo-privado" a tu carpeta compartida para que aparezca en tu PC real.
-2. O también puedes comprimir la carpeta en un ZIP, subirla a Google Drive / OneDrive 
-   desde la VM, y descargarla en tu PC física.
+1. En tu PC física, ve a "Activar o desactivar las características de Windows" 
+   y activa:
+   [x] Hyper-V
+   (Requiere reiniciar tu PC física).
 
------------------------------------------------------------------------------
-PASO 3: Levantar los contenedores en tu PC física
------------------------------------------------------------------------------
-1. Abre una consola (cmd o PowerShell) en tu PC física.
-2. Navega hasta la carpeta "servidor-correo-privado" que descargaste en tu PC física:
-     cd "ruta/a/tu/carpeta/servidor-correo-privado"
-3. Inicia los servicios con el siguiente comando:
-     docker compose up -d
+2. Abre PowerShell como Administrador en tu PC física y convierte el disco:
+   & "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" clonehd "C:\Users\guill\VirtualBox VMs\Windoz clonar mtp\Windoz clonar mtp.vdi" "C:\Users\guill\VirtualBox VMs\Windoz clonar mtp\Windoz clonar mtp.vhdx" --format VHDX
 
------------------------------------------------------------------------------
-PASO 4: Crear las cuentas de correo de prueba
------------------------------------------------------------------------------
-Desde la misma consola en tu PC física (asegúrate de que los contenedores estén corriendo):
-Ejecuta los comandos manuales para crear los buzones de prueba:
+3. Abre el "Administrador de Hyper-V" en tu PC física.
+4. Crea una nueva máquina virtual e indícale que use el archivo de disco ".vhdx" creado.
+5. Abre PowerShell como Administrador en tu PC física y activa la virtualización anidada:
+   Set-VMProcessor -VMName "Nombre_De_Tu_VM_En_HyperV" -ExposeVirtualizationExtensions $true
 
-* Para el director:
-  docker exec -it mailserver setup email add director@reprobados.com ContrasenaSegura123
-
-* Para el administrador:
-  docker exec -it mailserver setup email add admin@reprobados.com ContrasenaSegura456
-
------------------------------------------------------------------------------
-PASO 5: Probar el acceso al Webmail
------------------------------------------------------------------------------
-1. Abre tu navegador web en tu PC física.
-2. Entra a la siguiente dirección:
-   https://localhost
-3. Acepta la advertencia de certificado autofirmado (proceder a sitio no seguro).
-4. Inicia sesión con la cuenta de correo:
-   - Usuario: director@reprobados.com (o admin@reprobados.com)
-   - Contraseña: La contraseña que definiste arriba.
+6. Inicia la VM en Hyper-V. ¡Docker Desktop funcionará a la primera!
