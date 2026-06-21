@@ -1,0 +1,124 @@
+version: '3.8'
+
+services:
+  # ----------------------------------------------------------------------------
+  # Servidor de Correo (Postfix, Dovecot, Rspamd, Fail2ban, OpenDKIM)
+  # ----------------------------------------------------------------------------
+  mailserver:
+    image: mailserver/docker-mailserver:latest
+    container_name: mailserver
+    hostname: ${HOSTNAME}
+    domainname: ${DOMAINNAME}
+    ports:
+      - "25:25"     # SMTP (servidor a servidor)
+      - "587:587"   # SMTP Submission (STARTTLS)
+      - "465:465"   # SMTPS (SSL/TLS directo)
+      - "993:993"   # IMAPS (SSL/TLS directo)
+    volumes:
+      - mail_data:/var/mail
+      - mail_state:/var/mail-state
+      - mail_config:/tmp/docker-mailserver
+      - ./logs:/var/log/mail
+      - ./certs:/tmp/ssl:ro
+    environment:
+      - OVERRIDE_HOSTNAME=${HOSTNAME}
+      - SSL_TYPE=${SSL_TYPE}
+      - SSL_CERT_PATH=/tmp/ssl/cert.pem
+      - SSL_KEY_PATH=/tmp/ssl/key.pem
+      - ENABLE_RSPAMD=${ENABLE_RSPAMD}
+      - ENABLE_CLAMAV=${ENABLE_CLAMAV}
+      - ENABLE_FAIL2BAN=${ENABLE_FAIL2BAN}
+      - ENABLE_OPENDKIM=${ENABLE_OPENDKIM}
+      - TZ=${TZ}
+      - ONE_DIR=1
+      - POSTMASTER_ADDRESS=${POSTMASTER_ADDRESS}
+    cap_add:
+      - NET_ADMIN     # Requerido para Fail2ban (modificar reglas de red/firewall)
+      - SYS_PTRACE
+    restart: always
+    networks:
+      - mail-network
+
+  # ----------------------------------------------------------------------------
+  # Base de Datos para Roundcube Webmail
+  # ----------------------------------------------------------------------------
+  db:
+    image: mariadb:10.11
+    container_name: mail-db
+    volumes:
+      - db_data:/var/lib/mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MARIADB_ROOT_PASSWORD}
+      - MYSQL_DATABASE=${MARIADB_DATABASE}
+      - MYSQL_USER=${MARIADB_USER}
+      - MYSQL_PASSWORD=${MARIADB_PASSWORD}
+    restart: always
+    networks:
+      - mail-network
+
+  # ----------------------------------------------------------------------------
+  # Cliente de Correo Webmail (Roundcube)
+  # ----------------------------------------------------------------------------
+  webmail:
+    image: roundcube/roundcubemail:latest
+    container_name: roundcube
+    expose:
+      - "80"
+    environment:
+      - ROUNDCUBEMAIL_DB_TYPE=mysql
+      - ROUNDCUBEMAIL_DB_HOST=${MARIADB_HOST}
+      - ROUNDCUBEMAIL_DB_USER=${MARIADB_USER}
+      - ROUNDCUBEMAIL_DB_PASSWORD=${MARIADB_PASSWORD}
+      - ROUNDCUBEMAIL_DB_NAME=${MARIADB_DATABASE}
+      - ROUNDCUBEMAIL_DEFAULT_HOST=ssl://mailserver
+      - ROUNDCUBEMAIL_DEFAULT_PORT=993
+      - ROUNDCUBEMAIL_SMTP_SERVER=tls://mailserver
+      - ROUNDCUBEMAIL_SMTP_PORT=587
+      - ROUNDCUBEMAIL_SKINS=elastic
+      - ROUNDCUBEMAIL_PRODUCT_NAME=Correo Corporativo Reprobados
+      - ROUNDCUBEMAIL_USERNAME_DOMAIN=${DOMAINNAME}
+    depends_on:
+      - mailserver
+      - db
+    volumes:
+      - webmail_data:/var/www/html
+      # Montar configuración adicional para expiración de sesión y personalizaciones
+      - ./config/roundcube.php:/var/www/html/config/config.inc.php:ro
+    restart: always
+    networks:
+      - mail-network
+
+  # ----------------------------------------------------------------------------
+  # Proxy Inverso Web (Nginx) para Cifrado HTTPS y Forzado
+  # ----------------------------------------------------------------------------
+  web-proxy:
+    image: nginx:alpine
+    container_name: web-proxy
+    ports:
+      - "80:80"     # HTTP redirige a HTTPS
+      - "443:443"   # HTTPS cifrado
+    volumes:
+      - ./config/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certs:/etc/nginx/ssl:ro
+    depends_on:
+      - webmail
+    restart: always
+    networks:
+      - mail-network
+
+volumes:
+  mail_data:
+    name: mail_data
+  mail_state:
+    name: mail_state
+  mail_config:
+    name: mail_config
+  db_data:
+    name: db_data
+  webmail_data:
+    name: webmail_data
+
+networks:
+  mail-network:
+    name: mail-network
+    driver: bridge

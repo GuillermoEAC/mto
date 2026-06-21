@@ -1,0 +1,73 @@
+=============================================================================
+ INSTRUCCIONES PARA DESPLEGAR EL SERVIDOR DE CORREO EN TU PC FÍSICO (HOST)
+=============================================================================
+
+Debido a que la máquina virtual de VirtualBox no tiene habilitada la 
+virtualización anidada (nested virtualization), Docker Desktop no puede 
+arrancar dentro de la máquina virtual (da error de "Virtualization support not detected").
+
+La solución más sencilla y recomendada es ejecutar Docker y el servidor de correo 
+directamente en tu PC física (Host) en lugar de hacerlo dentro de la máquina virtual.
+
+A continuación, tienes las instrucciones paso a paso:
+
+-----------------------------------------------------------------------------
+PASO 1: Instalar Docker en tu PC física
+-----------------------------------------------------------------------------
+1. Descarga e instala Docker Desktop para Windows en tu computadora principal:
+   https://www.docker.com/products/docker-desktop/
+2. Asegúrate de iniciar Docker Desktop y comprobar que el icono de la ballena 
+   esté en verde (Running).
+
+-----------------------------------------------------------------------------
+PASO 2: Obtener los archivos del proyecto en tu PC física
+-----------------------------------------------------------------------------
+Tienes dos opciones para pasar estos archivos a tu PC física:
+
+Opción A (Usando Git):
+1. Ya hemos inicializado un repositorio Git local en la carpeta del proyecto en la VM.
+2. Si tienes una cuenta de GitHub/GitLab, puedes crear un repositorio remoto privado, 
+   vincularlo y subir el código ejecutando en la consola de la VM:
+     git remote add origin <URL_DE_TU_REPOSITORIO>
+     git branch -M main
+     git push -u origin main
+3. Luego, en tu PC física, clonas el repositorio:
+     git clone <URL_DE_TU_REPOSITORIO>
+
+Opción B (Copiando archivos directamente):
+1. Si tienes "Carpetas Compartidas" habilitadas en VirtualBox, copia la carpeta 
+   "servidor-correo-privado" a tu carpeta compartida para que aparezca en tu PC real.
+2. O también puedes comprimir la carpeta en un ZIP, subirla a Google Drive / OneDrive 
+   desde la VM, y descargarla en tu PC física.
+
+-----------------------------------------------------------------------------
+PASO 3: Levantar los contenedores en tu PC física
+-----------------------------------------------------------------------------
+1. Abre una consola (cmd o PowerShell) en tu PC física.
+2. Navega hasta la carpeta "servidor-correo-privado" que descargaste en tu PC física:
+     cd "ruta/a/tu/carpeta/servidor-correo-privado"
+3. Inicia los servicios con el siguiente comando:
+     docker compose up -d
+
+-----------------------------------------------------------------------------
+PASO 4: Crear las cuentas de correo de prueba
+-----------------------------------------------------------------------------
+Desde la misma consola en tu PC física (asegúrate de que los contenedores estén corriendo):
+Ejecuta los comandos manuales para crear los buzones de prueba:
+
+* Para el director:
+  docker exec -it mailserver setup email add director@reprobados.com ContrasenaSegura123
+
+* Para el administrador:
+  docker exec -it mailserver setup email add admin@reprobados.com ContrasenaSegura456
+
+-----------------------------------------------------------------------------
+PASO 5: Probar el acceso al Webmail
+-----------------------------------------------------------------------------
+1. Abre tu navegador web en tu PC física.
+2. Entra a la siguiente dirección:
+   https://localhost
+3. Acepta la advertencia de certificado autofirmado (proceder a sitio no seguro).
+4. Inicia sesión con la cuenta de correo:
+   - Usuario: director@reprobados.com (o admin@reprobados.com)
+   - Contraseña: La contraseña que definiste arriba.
